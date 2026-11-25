@@ -20,6 +20,8 @@
 
 	# endpoint dla HEALTHCHECK obrazu
 	handle /health {
+		# sondy co 30s nie zalewają access loga
+		log_skip
 		respond "ok" 200
 	}
 

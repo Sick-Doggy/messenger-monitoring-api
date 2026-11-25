@@ -56,6 +56,12 @@ Semantyka POST: jeżeli zasób jest rozpoznawalny po ID nadawanym przez klienta,
   - Wyjątek: historia stanów (`MonitorState`, `/api/monitors/{occurrenceId}/states`) — chronologicznie po `occurredAtTs asc` (sekwencja zdarzeń w kolejności, w jakiej nastąpiły, niezależnie od kolejności dojścia raportów).
 - Tryb cursor/`?since` robimy **wyłącznie jako osobną operację** (osobny `uriTemplate`, np. `/monitors/stream` + dedykowane Output) — nie przekształcamy offsetowej paginacji in place.
 
+## Logowanie
+
+- Logi aplikacyjne przez `logger` (monolog-bundle), handler `main` → `php://stderr` + formatter JSON — log ma wychodzić w `docker logs` konsumenta, NIE do pliku `var/log/`.
+- Poziom domyślny `info`; debug wyciszamy, nie logujemy PII/secrets.
+- Access log serwera (Caddy/Caddyfile) to nie log aplikacji; `/health` ma `log_skip`, żeby sondy nie zalewały access loga.
+
 ## Nowy zasób — checklist
 
 1. Katalog `src/ApiResource/{Zasób}/` wg układu `Monitor` (Resource + Document + Dto + Repository + State).

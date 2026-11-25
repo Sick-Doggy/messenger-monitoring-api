@@ -1,0 +1,10 @@
+# Logi aplikacji lądują na stderr -> "docker logs" / "compose logs" konsumenta.
+# Plik var/log/*.log w kontenerze umiera razem z nim, więc nie używamy streamu do pliku.
+monolog:
+    handlers:
+        main:
+            type: stream
+            path: php://stderr
+            level: info
+            formatter: monolog.formatter.json
+            channels: ['!event']
