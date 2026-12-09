@@ -34,6 +34,8 @@ Warstwy dla zasobu `Monitor` (wzorzec dla każdego następnego zasobu):
 
 Semantyka POST: jeżeli zasób jest rozpoznawalny po ID nadawanym przez klienta, POST działa jak upsert (istnieje → pełne nadpisanie, odpowiedź 201).
 
+Zasób bez jawnego id klienta, rozpoznawalny po kluczu naturalnym (`WorkerProfile`: application + environment + transportGroup): `_id` = hash znormalizowanego klucza (`Document/…::profileId()` — jedyne miejsce wyliczania i normalizacji, normalizacja obowiązkowa: sort + dedup), POST = upsert po tym kluczu. Klucz jest nietykalny: PATCH nie zawiera pól klucza (zmiana składu = inny profil, nowy POST), PUT weryfikuje, że ciało daje ten sam `profileId` co URI (mismatch → 422).
+
 ## State — providerzy i procesory
 
 - **Po jednym Provider/Processor na operację** (`CreateMonitorProcessor`, `UpdateMonitorProcessor`, `MonitorItemProvider`, `MonitorCollectionProvider`…). Nie robimy jednego „mega procesora" z rozgałęzieniami po `$operation`.
