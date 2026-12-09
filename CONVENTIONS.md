@@ -47,6 +47,9 @@ Semantyka POST: jeżeli zasób jest rozpoznawalny po ID nadawanym przez klienta,
 - Metadane filtrów do OpenAPI: atrybut generyczny `App\Attribute\FilterParam\FilterParam` (description/schema/required) na polach klasy filtrów; dekorator `FilterParametersMetadataFactory` (`decorates: api_platform.metadata.resource.metadata_collection_factory`, `decoration_priority: -100`) przekłada je na `QueryParameter`. Zasób podpina filtr przez `extraProperties: ['filter' => {Zasób}Filter::class]`.
 - Semantyka filtru po tagach: **AND** (`$all`), syntax `?tags[]=a&tags[]=b` lub `?tags=a,b`.
 - Semantyka filtru po etapie stanu (`MonitorState`, `?stage=`): **OR** (`$in`) — stan ma dokładnie jeden etap, więc AND nie miałby sensu; syntax jak przy tagach.
+- Filtr po elemencie kolekcji (`Worker`, `?transport=`): **AND** (`$all` na polu collection w dokumencie); syntax jak przy tagach.
+- Filtr zakresu dat (np. `?startedAfter=&startedBefore=`): wartości RFC3339, parsowane w FilterFactory do **mikrosekund od epoki** (int) i porównywane `$gte`/`$lte` na polu `{ pole }Ts` w dokumencie (BSON Date ma tylko milisekundy) — dokument trzyma string (kontrakt) + `Ts` (int) obok siebie; niepoprawna wartość = filtr pominięty.
+- Filtr binarny „czy żyje" (`?alive=0|1`): mapowany w FilterFactory na `?bool`, w repo na `pole = null` / `pole $ne null`.
 
 ## Paginacja
 
