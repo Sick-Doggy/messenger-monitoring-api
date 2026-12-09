@@ -45,16 +45,26 @@ Semantyka POST: jeżeli zasób jest rozpoznawalny po ID nadawanym przez klienta,
 - Parsowanie query string (`$context['filters']`) ma **jedno** miejsce: `State/MonitorFilterFactory::fromContext()`. Tam też clampy (np. długość listy tagów ≤ 100).
 - Repozytorium przyjmuje gotowy obiekt filtrów: `search({Zasób}Filter)` + osobne `countBy()`.
 - Metadane filtrów do OpenAPI: atrybut generyczny `App\Attribute\FilterParam\FilterParam` (description/schema/required) na polach klasy filtrów; dekorator `FilterParametersMetadataFactory` (`decorates: api_platform.metadata.resource.metadata_collection_factory`, `decoration_priority: -100`) przekłada je na `QueryParameter`. Zasób podpina filtr przez `extraProperties: ['filter' => {Zasób}Filter::class]`.
+- **Ripple na rodzica**: zasób zagnieżdżony może przy zapisie aktualizować dokument rodzica (np. `WorkerHeartbeat` z `stoppedAt ≠ null` ustawia stopkę na `Worker`). Robi to procesor zapisu wprost (repo `find` na rodzicu + setter + jeden `flush`); usunięcie wpisu dziecka **nie cofa** ripple.
 - Semantyka filtru po tagach: **AND** (`$all`), syntax `?tags[]=a&tags[]=b` lub `?tags=a,b`.
 - Semantyka filtru po etapie stanu (`MonitorState`, `?stage=`): **OR** (`$in`) — stan ma dokładnie jeden etap, więc AND nie miałby sensu; syntax jak przy tagach.
+- Filtr po elemencie kolekcji (`Worker`, `?transport=`): **AND** (`$all` na polu collection w dokumencie); syntax jak przy tagach.
+- Filtr zakresu dat (np. `?startedAfter=&startedBefore=`): wartości RFC3339, parsowane w FilterFactory do **mikrosekund od epoki** (int) i porównywane `$gte`/`$lte` na polu `{ pole }Ts` w dokumencie (BSON Date ma tylko milisekundy) — dokument trzyma string (kontrakt) + `Ts` (int) obok siebie; niepoprawna wartość = filtr pominięty.
+- Filtr binarny „czy żyje" (`?alive=0|1`): mapowany w FilterFactory na `?bool`, w repo na `pole = null` / `pole $ne null`.
 
 ## Paginacja
 
 - Offsetowa, wariant Hydra: `page` + `itemsPerPage` + `totalItems`; `paginationClientItemsPerPage: true` — klient może ograniczyć rozmiar strony.
 - Generyczny paginator: `src/State/CollectionPaginator.php` (`@template T of object`, `@implements PaginatorInterface<T>` + `IteratorAggregate`; nie używać `int,T`).
 - Kolekcje sortowane stabilnie po `createdAt desc`.
-  - Wyjątek: historia stanów (`MonitorState`, `/api/monitors/{occurrenceId}/states`) — chronologicznie po `occurredAtTs asc` (sekwencja zdarzeń w kolejności, w jakiej nastąpiły, niezależnie od kolejności dojścia raportów).
+  - Wyjątek: historie zdarzeń (`MonitorState`, `/api/monitors/{occurrenceId}/states`; `WorkerHeartbeat`, `/api/workers/{workerId}/heartbeats`) — chronologicznie po `occurredAtTs asc` (sekwencja zdarzeń w kolejności, w jakiej nastąpiły, niezależnie od kolejności dojścia raportów).
 - Tryb cursor/`?since` robimy **wyłącznie jako osobną operację** (osobny `uriTemplate`, np. `/monitors/stream` + dedykowane Output) — nie przekształcamy offsetowej paginacji in place.
+
+## Logowanie
+
+- Logi aplikacyjne przez `logger` (monolog-bundle), handler `main` → `php://stderr` + formatter JSON — log ma wychodzić w `docker logs` konsumenta, NIE do pliku `var/log/`.
+- Poziom domyślny `info`; debug wyciszamy, nie logujemy PII/secrets.
+- Access log serwera (Caddy/Caddyfile) to nie log aplikacji; `/health` ma `log_skip`, żeby sondy nie zalewały access loga.
 
 ## Nowy zasób — checklist
 

@@ -55,6 +55,68 @@ RUN COMPOSER_ALLOW_SUPERUSER=1 php bin/console assets:install --env=prod
 # sam), a błąd bootowania aplikacji wywala BUILD zamiast umierać po cichu w runtime.
 RUN COMPOSER_ALLOW_SUPERUSER=1 php bin/console cache:warmup --env=prod --no-interaction
 
+# DEV STANDALONE: jak prod — FrankenPHP, kod i vendor w środku — ale z zależnościami
+# devowymi (WebProfiler) i APP_ENV=dev. Do własnego registry przez ./build.sh --dev;
+# CI buduje tylko target prod.
+FROM dunglas/frankenphp:1.14.0-php8.4 AS devapp
+
+COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
+
+# rozszerzenia jak w base; install-php-extensions czyści build-deps sam
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git unzip curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && install-php-extensions intl opcache mongodb
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /var/www
+
+COPY --chown=www-data:www-data . /var/www
+
+COPY docker/php/php.ini /usr/local/etc/php/php.ini
+COPY docker/frankenphp/Caddyfile /etc/frankenphp/Caddyfile
+
+# pełny install (z require-dev), --no-scripts → assets:install jawnie niżej
+RUN COMPOSER_ALLOW_SUPERUSER=1 composer install \
+        --no-interaction \
+        --prefer-dist \
+        --optimize-autoloader \
+        --no-scripts
+
+# .env w obrazie zawsze obecny (kontrakt runtime, patrz komentarz stage build/prod);
+# realne wartości nadal z env runtimeu.
+RUN printf 'APP_ENV=dev\nAPP_DEBUG=1\n' > /var/www/.env
+
+# Ślepe env dla KOMEND builda (assets:install, cache:warmup) — defaulty niczym nie tajne
+ENV MONGODB_URI=mongodb://mongodb:27017 \
+    MONGODB_DB=messenger_monitoring \
+    APP_SECRET=buildtime-stub-not-a-secret \
+    API_KEY=buildtime-stub-not-a-secret \
+    DEFAULT_URI=http://localhost \
+    CORS_ALLOW_ORIGIN='^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$'
+
+# warmup BEZ --no-dev (inaczej WebProfiler wyleci z vendoru po buildzie) + własność var
+# dla www-data: profiler i cache muszą móc pisać w runtime
+RUN COMPOSER_ALLOW_SUPERUSER=1 php bin/console assets:install --env=dev \
+    && COMPOSER_ALLOW_SUPERUSER=1 php bin/console cache:warmup --env=dev --no-interaction \
+    && chown -R www-data:www-data var
+
+ENV APP_ENV=dev \
+    APP_DEBUG=1 \
+    COMPOSER_ALLOW_SUPERUSER=1 \
+    XDG_CONFIG_HOME=/tmp/caddy/config \
+    XDG_DATA_HOME=/tmp/caddy/data
+
+EXPOSE 8080
+
+USER www-data
+
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile", "--adapter", "caddyfile"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl --fail -s http://127.0.0.1:8080/health || exit 1
+
 # PRODUCTION: obraz samowystarczalny — FrankenPHP (Caddy + PHP w jednym binarium)
 # serwuje HTTP sam, bez nginx/fpm. Baza NIE jest taka sama jak dev (ZTS, runtime Caddy).
 FROM dunglas/frankenphp:1.14.0-php8.4 AS prod

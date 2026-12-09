@@ -32,6 +32,14 @@ services:
         factory: ['@doctrine_mongodb.odm.default_document_manager', 'getRepository']
         arguments: ['App\ApiResource\MonitorState\Document\MonitorState']
 
+    App\ApiResource\Worker\Repository\WorkerRepository:
+        factory: ['@doctrine_mongodb.odm.default_document_manager', 'getRepository']
+        arguments: ['App\ApiResource\Worker\Document\Worker']
+
+    App\ApiResource\WorkerHeartbeat\Repository\WorkerHeartbeatRepository:
+        factory: ['@doctrine_mongodb.odm.default_document_manager', 'getRepository']
+        arguments: ['App\ApiResource\WorkerHeartbeat\Document\WorkerHeartbeat']
+
     # Decorator chain metadanych AP: #[FilterParam] na klasie filtra → QueryParameter (OpenAPI)
     App\Attribute\FilterParam\FilterParametersMetadataFactory:
         decorates: api_platform.metadata.resource.metadata_collection_factory
