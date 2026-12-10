@@ -11,12 +11,18 @@ use App\ApiResource\MonitorState\Document\MonitorState;
 use App\ApiResource\MonitorState\Document\Stage;
 use App\ApiResource\MonitorState\Dto\MonitorStateInput;
 use App\ApiResource\MonitorState\Dto\MonitorStateOutput;
+use App\ApiResource\MonitorState\Event\MonitorStateSaved;
 use App\ApiResource\MonitorState\Repository\MonitorStateRepository;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Zapis: nowy stan wystąpienia (POST /api/monitors/{occurrenceId}/states).
  * Idempotentny — ponowne zgłoszenie tego samego stanu zwraca istniejący wpis (to samo id).
+ *
+ * Po zapisie nowego stanu wysyła sygnał MonitorStateSaved; duplikat raportu (ten sam
+ * klucz naturalny) nie jest zapisem — bez sygnału. Konsumenci sygnału (słowniki)
+ * wyciągnięci do własnych modułów, tu nie ma o nich słowa.
  *
  * @implements ProcessorInterface<MonitorStateInput, MonitorStateOutput>
  */
@@ -25,6 +31,7 @@ final class CreateMonitorStateProcessor implements ProcessorInterface
     public function __construct(
         private readonly MonitorRepository $monitors,
         private readonly MonitorStateRepository $states,
+        private readonly EventDispatcherInterface $events,
     ) {
     }
 
@@ -36,7 +43,7 @@ final class CreateMonitorStateProcessor implements ProcessorInterface
             throw new NotFoundHttpException('Monitor not found.');
         }
 
-        $stored = $this->states->createOrGet(new MonitorState(
+        $state = new MonitorState(
             $occurrenceId,
             Stage::from($data->stage),
             $data->occurredAt,
@@ -47,7 +54,15 @@ final class CreateMonitorStateProcessor implements ProcessorInterface
             handlerName: $data->handlerName,
             errorClass: $data->errorClass,
             errorMessage: $data->errorMessage,
-        ));
+        );
+
+        // sprawdzamy PRZED zapisem — createOrGet nie rozróżnia świeżego insertu od duplikatu
+        $isReplay = $this->states->hasSameKey($state);
+        $stored = $this->states->createOrGet($state);
+
+        if (!$isReplay) {
+            $this->events->dispatch(new MonitorStateSaved($stored));
+        }
 
         return MonitorStateOutput::fromState($stored);
     }

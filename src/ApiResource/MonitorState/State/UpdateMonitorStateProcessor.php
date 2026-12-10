@@ -11,14 +11,19 @@ use App\ApiResource\MonitorState\Document\Stage;
 use App\ApiResource\MonitorState\Dto\MonitorStateInput;
 use App\ApiResource\MonitorState\Dto\MonitorStateOutput;
 use App\ApiResource\MonitorState\Dto\MonitorStatePatchInput;
+use App\ApiResource\MonitorState\Event\MonitorStateSaved;
 use App\ApiResource\MonitorState\Repository\MonitorStateRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Zapis: pełna (PUT) i częściowa (PATCH) aktualizacja stanu.
  * Zmiana, po której wpis byłby duplikatem innego stanu tego wystąpienia = 409.
+ *
+ * Po zapisie wysyła sygnał MonitorStateSaved z wartościami słownikowymi sprzed zapisu —
+ * konsumenci (słowniki) sami odfiltrują zapisy bez zmiany tych pól.
  *
  * @implements ProcessorInterface<MonitorStateInput|MonitorStatePatchInput, MonitorStateOutput>
  */
@@ -27,6 +32,7 @@ final class UpdateMonitorStateProcessor implements ProcessorInterface
     public function __construct(
         private readonly MonitorStateRepository $states,
         private readonly DocumentManager $documentManager,
+        private readonly EventDispatcherInterface $events,
     ) {
     }
 
@@ -40,6 +46,8 @@ final class UpdateMonitorStateProcessor implements ProcessorInterface
         if (null === $state) {
             throw new NotFoundHttpException('Monitor state not found.');
         }
+
+        $valuesBefore = $this->dictionaryFieldValues($state);
 
         if ($data instanceof MonitorStatePatchInput) {
             $this->applyPatch($state, $data);
@@ -63,7 +71,24 @@ final class UpdateMonitorStateProcessor implements ProcessorInterface
 
         $this->documentManager->flush();
 
+        $this->events->dispatch(new MonitorStateSaved($state, $valuesBefore));
+
         return MonitorStateOutput::fromState($state);
+    }
+
+    /**
+     * Słownikowe pola stanu przed zapisem (raw) — porównania dokonuje odbiorca sygnału.
+     *
+     * @return list<string> [application, environment, busName, transportName]
+     */
+    private function dictionaryFieldValues(MonitorState $state): array
+    {
+        return [
+            $state->getApplication(),
+            (string) $state->getEnvironment(),
+            (string) $state->getBusName(),
+            (string) $state->getTransportName(),
+        ];
     }
 
     /** PATCH: null = bez zmiany (CONVENTIONS.md, Modele i operacje). */

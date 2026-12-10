@@ -76,3 +76,12 @@ Zasób bez jawnego id klienta, rozpoznawalny po kluczu naturalnym (`WorkerProfil
 4. Procesor/Provider per operacja; repo `search(Filter)` + `countBy()`.
 5. Atrybuty `FilterParam` na polach filtrów, `extraProperties` na resource.
 6. Zmiana tabeli pól = Document + Dto + procesor + repo + testy jednocześnie.
+
+## Słowniki
+
+- Kolekcja `dictionaries` (`Dictionary`), 4 typy (`Document/DictionaryType`): application, transport, bus, environment. Każdy typ = osobny zasób **GET kolekcja** (`/api/dictionary-applications` itd., jedna klasa z powtórzonym `#[ApiResource]`, typ w `extraProperties['type']`). Zero POST/PUT/PATCH — słownik jest pochodną stanów.
+- Zasilanie zdarzeniowe: procesory `MonitorState` po zapisie dispatchują sygnał **`MonitorState/Event/MonitorStateSaved`** (stan + przy PUT/PATCH surowe wartości słownikowe sprzed zapisu); State nie wie o słownikach. Reaguje `Dictionary/Event/MonitorStateSavedSubscriber` → `State\DictionarySynchronizer`. Celowo nie lifecycle callback ODM: POST stanu idzie przez findAndModify z upsertem, omijający UnitOfWork. Jedno zasilanie = jeden `bulkWrite` (unordered, do 4 upsertów).
+- Klucz wpisu: `_id = md5(typ|lower(trim(wartość)))` — „PayU" i „payu" to jeden wpis (`Dictionary::normalize`). Wpis trzyma oryginalną wartość (z pierwszego wystąpienia), `applications: []` (`$addToSet`), `count` (`$inc`) i `lastSeenAtTs`.
+- Metadane: `count` rośnie tylko przy nowym/nadpisanym stanie — duplikat raportu (ten sam klucz naturalny) NIE liczy się (pilnuje tego `MonitorStateRepository::hasSameKey()` wywołana **przed** `createOrGet()`; wywołanie bez sygnału to decyzja State, bo to semantyka klucza naturalnego). `lastSeenAtTs` = `occurredAtTs` ostatniego stanu przynoszącego wartość.
+- Zależność aplikacja↔wartość: przez listę `applications` na wpisie (nie pary); filtr `?application=` to równość po wartości znormalizowanej. Null/pusta wartość nie tworzy wpisu. PUT/PATCH zasila słownik tylko przy realnej zmianie pola słownikowego ( Subscriber porównuje `previousValues` z eventu z wartościami po zapisie, obie strony przez `Dictionary::normalize`).
+- Sort: `count desc, value asc` (popularność; wyjątek od konwencji createdAt desc). Słownik jest append-only — usuwanie wpisów to osobny temat (cleanup), nie robi go zapis stanu.

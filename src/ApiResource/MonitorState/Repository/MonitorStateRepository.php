@@ -41,6 +41,17 @@ final class MonitorStateRepository extends DocumentRepository
         return $stored;
     }
 
+    /**
+     * Czy stan o tym kluczu naturalnym już istnieje (duplikat raportu) — słowniki liczą
+     * tylko stany nowe, więc createOrGet() nie może pompować liczników.
+     */
+    public function hasSameKey(MonitorState $state): bool
+    {
+        return null !== $this->naturalKey($this->createQueryBuilder(), $state)
+            ->getQuery()
+            ->getSingleResult();
+    }
+
     /** Czy inny wpis tego wystąpienia ma już ten sam klucz naturalny (PUT/PATCH → 409). */
     public function hasOtherWithSameKey(MonitorState $state): bool
     {

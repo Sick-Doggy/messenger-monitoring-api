@@ -48,6 +48,10 @@ services:
         factory: ['@doctrine_mongodb.odm.default_document_manager', 'getRepository']
         arguments: ['App\ApiResource\WorkerProfile\Document\WorkerProfile']
 
+    App\ApiResource\Dictionary\Repository\DictionaryRepository:
+        factory: ['@doctrine_mongodb.odm.default_document_manager', 'getRepository']
+        arguments: ['App\ApiResource\Dictionary\Document\Dictionary']
+
     # Decorator chain metadanych AP: #[FilterParam] na klasie filtra → QueryParameter (OpenAPI)
     App\Attribute\FilterParam\FilterParametersMetadataFactory:
         decorates: api_platform.metadata.resource.metadata_collection_factory
