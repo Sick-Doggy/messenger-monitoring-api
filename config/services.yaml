@@ -10,6 +10,10 @@ parameters:
     # Klucz API z nagłówka X-Api-Key (ApiKeyAuthenticator + dok w OpenAPI)
     api_key: '%env(API_KEY)%'
 
+    # Globalny threshold ciszy (sekundy) dla profili workerów, które nie nadpisują
+    # (WorkerProfile.lostAfterSeconds: null) — konsument stosuje tę wartość sam
+    worker_profile_default_lost_after_seconds: '%env(int:WORKER_LOST_AFTER_SECONDS)%'
+
 services:
     # default configuration for services in *this* file
     _defaults:
@@ -39,6 +43,10 @@ services:
     App\ApiResource\WorkerHeartbeat\Repository\WorkerHeartbeatRepository:
         factory: ['@doctrine_mongodb.odm.default_document_manager', 'getRepository']
         arguments: ['App\ApiResource\WorkerHeartbeat\Document\WorkerHeartbeat']
+
+    App\ApiResource\WorkerProfile\Repository\WorkerProfileRepository:
+        factory: ['@doctrine_mongodb.odm.default_document_manager', 'getRepository']
+        arguments: ['App\ApiResource\WorkerProfile\Document\WorkerProfile']
 
     # Decorator chain metadanych AP: #[FilterParam] na klasie filtra → QueryParameter (OpenAPI)
     App\Attribute\FilterParam\FilterParametersMetadataFactory:
