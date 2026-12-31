@@ -19,10 +19,13 @@ use App\ApiResource\MonitorState\Dto\MonitorStateFilter;
 use App\ApiResource\MonitorState\Dto\MonitorStateInput;
 use App\ApiResource\MonitorState\Dto\MonitorStateOutput;
 use App\ApiResource\MonitorState\Dto\MonitorStatePatchInput;
+use App\ApiResource\MonitorState\Dto\MonitorStateSearchInput;
+use App\ApiResource\MonitorState\Dto\MonitorStateSearchOutput;
 use App\ApiResource\MonitorState\State\CreateMonitorStateProcessor;
 use App\ApiResource\MonitorState\State\DeleteMonitorStateProcessor;
 use App\ApiResource\MonitorState\State\MonitorStateCollectionProvider;
 use App\ApiResource\MonitorState\State\MonitorStateItemProvider;
+use App\ApiResource\MonitorState\State\SearchMonitorStatesProcessor;
 use App\ApiResource\MonitorState\State\UpdateMonitorStateProcessor;
 
 /**
@@ -48,7 +51,7 @@ use App\ApiResource\MonitorState\State\UpdateMonitorStateProcessor;
             provider: MonitorStateCollectionProvider::class,
             paginationClientItemsPerPage: true,
             extraProperties: ['filter' => MonitorStateFilter::class],
-            openapi: new OpenApiOperation(summary: 'Historia stanów wystąpienia, chronologicznie wg occurredAt.'),
+            openapi: new OpenApiOperation(summary: 'Historia stanów wystąpienia od najnowszego, wg occurredAt.'),
         ),
         new Post(
             uriTemplate: '/monitors/{occurrenceId}/states',
@@ -62,6 +65,21 @@ use App\ApiResource\MonitorState\State\UpdateMonitorStateProcessor;
             openapi: new OpenApiOperation(
                 summary: 'Dopisuje stan do historii wystąpienia.',
                 description: 'Idempotentne: ponowne zgłoszenie tego samego stanu (stage + occurredAt + application) zwraca istniejący wpis z tym samym id.',
+            ),
+        ),
+        new Post(
+            uriTemplate: '/states/search',
+            read: false,
+            status: 200,
+            input: MonitorStateSearchInput::class,
+            output: MonitorStateSearchOutput::class,
+            processor: SearchMonitorStatesProcessor::class,
+            denormalizationContext: ['groups' => ['monitor-state:search']],
+            normalizationContext: ['groups' => ['monitor-state:read']],
+            validationContext: ['groups' => ['Default']],
+            openapi: new OpenApiOperation(
+                summary: 'Historia stanów dla listy wystąpień, od najnowszego (read-via-POST).',
+                description: 'Lista occurrenceIds w ciele żądania (≤ 100); filtry stage/application/jak w zagnieżdżonej historii; paginacja w ciele (page, itemsPerPage 1-100).',
             ),
         ),
         new Get(

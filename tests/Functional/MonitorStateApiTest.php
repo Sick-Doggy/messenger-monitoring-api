@@ -185,7 +185,7 @@ final class MonitorStateApiTest extends WebTestCase
         self::assertSame(0, $this->stateCount());
     }
 
-    public function testListIsChronologicalAndPaginated(): void
+    public function testListIsNewestFirstAndPaginated(): void
     {
         // raporty dochodzą w innej kolejności, niż zdarzenia nastąpiły
         $this->postState('handled', '2026-11-20T10:00:00.900000+00:00');
@@ -195,11 +195,11 @@ final class MonitorStateApiTest extends WebTestCase
         $this->requestApi('GET', $this->statesUri().'?itemsPerPage=2');
         self::assertResponseStatusCodeSame(200);
         self::assertSame(3, $this->decodedResponse()['totalItems'] ?? null);
-        self::assertSame(['sent', 'received'], $this->memberStages());
+        self::assertSame(['handled', 'received'], $this->memberStages());
 
         $this->requestApi('GET', $this->statesUri().'?itemsPerPage=2&page=2');
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['handled'], $this->memberStages());
+        self::assertSame(['sent'], $this->memberStages());
     }
 
     public function testListContainsOnlyStatesOfThatMonitor(): void
@@ -344,6 +344,103 @@ final class MonitorStateApiTest extends WebTestCase
         $this->documentManager->flush();
     }
 
+    public function testSearchStatesForListOfOccurrences(): void
+    {
+        $this->createMonitor(self::OTHER_OCCURRENCE_ID);
+        $this->postState('sent', '2026-11-20T10:00:00.100000+00:00');
+        $this->requestJson('POST', $this->statesUri(self::OTHER_OCCURRENCE_ID), $this->statePayload('handled', '2026-11-20T10:00:00.900000+00:00'));
+
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID, self::OTHER_OCCURRENCE_ID]]);
+
+        self::assertResponseStatusCodeSame(200);
+        $data = $this->decodedResponse();
+        self::assertSame(2, $data['totalItems'] ?? null);
+        self::assertSame(['handled', 'sent'], array_column($data['items'] ?? [], 'stage'), 'sort od najnowszego');
+        self::assertSame(2, $this->stateCount(), 'search nie zapisuje dokumentów');
+    }
+
+    public function testSearchFiltersByStageAndApplication(): void
+    {
+        $this->createMonitor(self::OTHER_OCCURRENCE_ID);
+        $this->postState('sent', '2026-11-20T10:00:00.100000+00:00');
+        $this->requestJson('POST', $this->statesUri(), ['stage' => 'failed-retry', 'occurredAt' => '2026-11-20T10:00:00.400000+00:00', 'application' => 'billing']);
+        $this->requestJson('POST', $this->statesUri(self::OTHER_OCCURRENCE_ID), $this->statePayload('sent', '2026-11-20T10:00:00.500000+00:00'));
+
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID, self::OTHER_OCCURRENCE_ID], 'stage' => 'sent']);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(2, $this->decodedResponse()['totalItems'] ?? null, 'ten sam stage u dwóch wystąpień = oba');
+
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID, self::OTHER_OCCURRENCE_ID], 'application' => 'billing']);
+        self::assertSame(['failed-retry'], array_column($this->decodedResponse()['items'] ?? [], 'stage'));
+
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID], 'application' => 'shop']);
+        self::assertSame(1, $this->decodedResponse()['totalItems'] ?? null);
+    }
+
+    public function testSearchUnknownStageReturnsNothingInsteadOfWholeHistory(): void
+    {
+        $this->postState('sent', '2026-11-20T10:00:00.100000+00:00');
+
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID], 'stage' => 'lost']);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(0, $this->decodedResponse()['totalItems'] ?? null);
+    }
+
+    public function testSearchIsPaginated(): void
+    {
+        $this->createMonitor(self::OTHER_OCCURRENCE_ID);
+        $this->postState('handled', '2026-11-20T10:00:00.900000+00:00');
+        $this->requestJson('POST', $this->statesUri(self::OTHER_OCCURRENCE_ID), $this->statePayload('received', '2026-11-20T10:00:00.500000+00:00'));
+        $this->requestJson('POST', $this->statesUri(self::OTHER_OCCURRENCE_ID), $this->statePayload('sent', '2026-11-20T10:00:00.100000+00:00'));
+
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID, self::OTHER_OCCURRENCE_ID], 'page' => 2, 'itemsPerPage' => 2]);
+
+        self::assertResponseStatusCodeSame(200);
+        $data = $this->decodedResponse();
+        self::assertSame(3, $data['totalItems'] ?? null);
+        self::assertSame(['sent'], array_column($data['items'] ?? [], 'stage'));
+    }
+
+    public function testSearchDuplicatesInOccurrenceIdsAreCollapsed(): void
+    {
+        $this->postState('sent', '2026-11-20T10:00:00.100000+00:00');
+
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID, self::OCCURRENCE_ID]]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(1, $this->decodedResponse()['totalItems'] ?? null);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    #[DataProvider('invalidSearchPayloads')]
+    public function testInvalidSearchReturns422(array $payload): void
+    {
+        $this->requestJson('POST', $this->searchUri(), $payload);
+
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function invalidSearchPayloads(): iterable
+    {
+        yield 'brak occurrenceIds' => [['stage' => 'sent']];
+        yield 'pusta lista occurrenceIds' => [['occurrenceIds' => []]];
+        yield 'zły uuid' => [['occurrenceIds' => ['nie-uuid']]];
+        yield 'za dużo id' => [['occurrenceIds' => array_fill(0, 101, self::OCCURRENCE_ID)]];
+        yield 'page = 0' => [['occurrenceIds' => [self::OCCURRENCE_ID], 'page' => 0]];
+        yield 'itemsPerPage = 101' => [['occurrenceIds' => [self::OCCURRENCE_ID], 'itemsPerPage' => 101]];
+    }
+
+    public function testSearchWithoutApiKeyReturns401(): void
+    {
+        $this->client->request('POST', $this->searchUri(), server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['occurrenceIds' => [self::OCCURRENCE_ID]], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(401);
+    }
+
     private function createMonitor(string $occurrenceId): void
     {
         $this->documentManager->persist(new Monitor($occurrenceId, 'App\Message\SendInvoice'));
@@ -378,6 +475,11 @@ final class MonitorStateApiTest extends WebTestCase
     private function statesUri(string $occurrenceId = self::OCCURRENCE_ID): string
     {
         return '/api/monitors/'.$occurrenceId.'/states';
+    }
+
+    private function searchUri(): string
+    {
+        return '/api/states/search';
     }
 
     private function stateUri(string $id, string $occurrenceId = self::OCCURRENCE_ID): string

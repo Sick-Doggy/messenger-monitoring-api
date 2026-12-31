@@ -6,6 +6,7 @@ namespace App\ApiResource\MonitorState\Repository;
 
 use App\ApiResource\MonitorState\Document\MonitorState;
 use App\ApiResource\MonitorState\Dto\MonitorStateFilter;
+use App\ApiResource\MonitorState\Dto\MonitorStateSearchInput;
 use Doctrine\ODM\MongoDB\Query\Builder;
 use Doctrine\ODM\MongoDB\Repository\DocumentRepository;
 
@@ -68,8 +69,8 @@ final class MonitorStateRepository extends DocumentRepository
     }
 
     /**
-     * Strona historii: sort chronologiczny occurredAtTs asc (wyjątek od createdAt desc — patrz
-     * CONVENTIONS.md, Paginacja), filtr wg MonitorStateFilter, paginacja offset.
+     * Strona historii: sort od najnowszego occurredAtTs desc (patrz CONVENTIONS.md, Paginacja),
+     * filtr wg MonitorStateFilter, paginacja offset.
      *
      * @return list<MonitorState>
      */
@@ -77,8 +78,8 @@ final class MonitorStateRepository extends DocumentRepository
     {
         /** @var list<MonitorState> $states */
         $states = $this->findBy(
-            $this->criteria($filter),
-            ['occurredAtTs' => 'asc'],
+            $this->criteriaFor([$filter->occurrenceId], $filter->stage, $filter->application),
+            ['occurredAtTs' => 'desc'],
             $filter->itemsPerPage,
             ($filter->page - 1) * $filter->itemsPerPage,
         );
@@ -91,9 +92,34 @@ final class MonitorStateRepository extends DocumentRepository
      */
     public function countBy(MonitorStateFilter $filter): int
     {
-        return (int) $this->getDocumentManager()
-            ->getDocumentCollection(MonitorState::class)
-            ->countDocuments($this->criteria($filter));
+        return $this->countOf($this->criteriaFor([$filter->occurrenceId], $filter->stage, $filter->application));
+    }
+
+    /**
+     * Strona historii dla listy wystąpień (POST /api/states/search): sort od najnowszego
+     * occurredAtTs desc (patrz CONVENTIONS.md, Paginacja), filtry jak w zagnieżdżonej historii.
+     *
+     * @return list<MonitorState>
+     */
+    public function searchIn(MonitorStateSearchInput $filter): array
+    {
+        /** @var list<MonitorState> $states */
+        $states = $this->findBy(
+            $this->criteriaFor($filter->occurrenceIds, $filter->stage, $filter->application),
+            ['occurredAtTs' => 'desc'],
+            $filter->itemsPerPage,
+            ($filter->page - 1) * $filter->itemsPerPage,
+        );
+
+        return $states;
+    }
+
+    /**
+     * Liczba stanów pasujących do kryteriów search (totalItems wrappera).
+     */
+    public function countIn(MonitorStateSearchInput $filter): int
+    {
+        return $this->countOf($this->criteriaFor($filter->occurrenceIds, $filter->stage, $filter->application));
     }
 
     /** Usunięcie całej historii wystąpienia (kaskada przy DELETE Monitora). */
@@ -107,24 +133,39 @@ final class MonitorStateRepository extends DocumentRepository
     }
 
     /**
-     * Jedyne miejsce mapujące MonitorStateFilter na kryteria zapytania Mongo.
+     * Jedyne miejsce mapujące filtry na kryteria zapytania Mongo.
+     *
+     * @param list<string> $occurrenceIds
+     * @param list<string> $stage
      *
      * @return array<string, mixed>
      */
-    private function criteria(MonitorStateFilter $filter): array
+    private function criteriaFor(array $occurrenceIds, array $stage, ?string $application): array
     {
-        $criteria = ['occurrenceId' => $filter->occurrenceId];
+        $criteria = 1 === count($occurrenceIds)
+            ? ['occurrenceId' => $occurrenceIds[0]]
+            : ['occurrenceId' => ['$in' => $occurrenceIds]];
 
-        if ([] !== $filter->stage) {
+        if ([] !== $stage) {
             // filtr wielowartościowy: dowolny z podanych etapów (OR)
-            $criteria['stage'] = ['$in' => $filter->stage];
+            $criteria['stage'] = ['$in' => $stage];
         }
 
-        if (null !== $filter->application) {
-            $criteria['application'] = $filter->application;
+        if (null !== $application) {
+            $criteria['application'] = $application;
         }
 
         return $criteria;
+    }
+
+    /**
+     * @param array<string, mixed> $criteria
+     */
+    private function countOf(array $criteria): int
+    {
+        return (int) $this->getDocumentManager()
+            ->getDocumentCollection(MonitorState::class)
+            ->countDocuments($criteria);
     }
 
     /** Jedyne miejsce definiujące klucz naturalny stanu (= unikalny indeks w mapowaniu). */

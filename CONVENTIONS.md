@@ -43,6 +43,7 @@ Zasób bez jawnego id klienta, rozpoznawalny po kluczu naturalnym (`WorkerProfil
 
 ## Filtry kolekcji
 
+- Search po liście identyfikatorów to **read-via-POST** (`/states/search`): input Dto walidowany Assert w body (occurrenceIds uuid, ≤ 100, pusta lista → 422), wrapper Output `{ totalItems, items }` (POST nie ma Hydra-paginacji), status 200, semantyka filtrów i sort jak w zagnieżdżonej kolekcji. Do długich list id — nie łamiemy limitu URL GET-a.
 - Filtr to **value object**, nie klasa filtra API Platform: `Dto/{Zasób}Filter` (readonly, pola filtrów, brak defaultów na property — tylko w konstruktorze).
 - Parsowanie query string (`$context['filters']`) ma **jedno** miejsce: `State/MonitorFilterFactory::fromContext()`. Tam też clampy (np. długość listy tagów ≤ 100).
 - Repozytorium przyjmuje gotowy obiekt filtrów: `search({Zasób}Filter)` + osobne `countBy()`.
@@ -58,8 +59,7 @@ Zasób bez jawnego id klienta, rozpoznawalny po kluczu naturalnym (`WorkerProfil
 
 - Offsetowa, wariant Hydra: `page` + `itemsPerPage` + `totalItems`; `paginationClientItemsPerPage: true` — klient może ograniczyć rozmiar strony.
 - Generyczny paginator: `src/State/CollectionPaginator.php` (`@template T of object`, `@implements PaginatorInterface<T>` + `IteratorAggregate`; nie używać `int,T`).
-- Kolekcje sortowane stabilnie po `createdAt desc`.
-  - Wyjątek: historie zdarzeń (`MonitorState`, `/api/monitors/{occurrenceId}/states`; `WorkerHeartbeat`, `/api/workers/{workerId}/heartbeats`) — chronologicznie po `occurredAtTs asc` (sekwencja zdarzeń w kolejności, w jakiej nastąpiły, niezależnie od kolejności dojścia raportów).
+- Kolekcje sortowane stabilnie **od najnowszego (desc)**: zasoby po `createdAt desc`; historie zdarzeń (`MonitorState`, `/api/monitors/{occurrenceId}/states`; `WorkerHeartbeat`, `/api/workers/{workerId}/heartbeats`) po `occurredAtTs desc` (najświeższy wpis na pierwszej stronie; chronologia zdarzeń niezależna od kolejności dojścia raportów).
 - Tryb cursor/`?since` robimy **wyłącznie jako osobną operację** (osobny `uriTemplate`, np. `/monitors/stream` + dedykowane Output) — nie przekształcamy offsetowej paginacji in place.
 
 ## Logowanie

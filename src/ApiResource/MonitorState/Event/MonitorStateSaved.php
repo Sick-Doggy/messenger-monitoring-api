@@ -19,9 +19,9 @@ final class MonitorStateSaved
 {
     /**
      * @param list<string>|null $previousValues surowe wartości słownikowe sprzed zapisu
-     *   [application, environment, busName, transportName] (mogą być '' dla null);
-     *   null = stan dopiero co utworzony (POST). Konsumenci normalizują sami,
-     *   jak im pasuje — event nie zna ich semantyki porównawczej.
+     *                                          [application, environment, busName, transportName] (mogą być '' dla null);
+     *                                          null = stan dopiero co utworzony (POST). Konsumenci normalizują sami,
+     *                                          jak im pasuje — event nie zna ich semantyki porównawczej.
      */
     public function __construct(
         public readonly MonitorState $state,
