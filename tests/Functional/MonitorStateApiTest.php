@@ -147,14 +147,14 @@ final class MonitorStateApiTest extends WebTestCase
         self::assertSame(['failed-retry'], $this->memberStages());
 
         $this->requestApi('GET', $this->statesUri().'?stage[]=failed-retry&stage[]=failed-final');
-        self::assertSame(['failed-retry', 'failed-final'], $this->memberStages(), 'wiele etapów = dowolny z nich (OR)');
+        self::assertSame(['failed-final', 'failed-retry'], $this->memberStages(), 'wiele etapów = dowolny z nich (OR), sort od najnowszego');
         self::assertSame(2, $this->decodedResponse()['totalItems'] ?? null);
 
         $this->requestApi('GET', $this->statesUri().'?stage=sent,failed-final');
-        self::assertSame(['sent', 'failed-final'], $this->memberStages());
+        self::assertSame(['failed-final', 'sent'], $this->memberStages());
 
         $this->requestApi('GET', $this->statesUri().'?application=billing');
-        self::assertSame(['received', 'failed-retry', 'failed-final'], $this->memberStages());
+        self::assertSame(['failed-final', 'failed-retry', 'received'], $this->memberStages());
 
         $this->requestApi('GET', $this->statesUri().'?application=billing&stage=sent');
         self::assertSame([], $this->memberStages());
