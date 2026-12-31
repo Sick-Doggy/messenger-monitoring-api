@@ -48,7 +48,7 @@ use App\ApiResource\WorkerHeartbeat\State\WorkerHeartbeatItemProvider;
             provider: WorkerHeartbeatCollectionProvider::class,
             paginationClientItemsPerPage: true,
             extraProperties: ['filter' => WorkerHeartbeatFilter::class],
-            openapi: new OpenApiOperation(summary: 'Historia znaków życia workera, chronologicznie wg occurredAt.'),
+            openapi: new OpenApiOperation(summary: 'Historia znaków życia workera od najnowszego, wg occurredAt.'),
         ),
         new Post(
             uriTemplate: '/workers/{workerId}/heartbeats',

@@ -54,7 +54,7 @@ final class WorkerHeartbeatRepository extends DocumentRepository
     }
 
     /**
-     * Strona historii: sort chronologiczny occurredAtTs asc (jak monitor-state — patrz
+     * Strona historii: sort od najnowszego occurredAtTs desc (jak monitor-state — patrz
      * CONVENTIONS.md, Paginacja), filtr wg WorkerHeartbeatFilter, paginacja offset.
      *
      * @return list<WorkerHeartbeat>
@@ -64,7 +64,7 @@ final class WorkerHeartbeatRepository extends DocumentRepository
         /** @var list<WorkerHeartbeat> $heartbeats */
         $heartbeats = $this->findBy(
             $this->criteria($filter),
-            ['occurredAtTs' => 'asc'],
+            ['occurredAtTs' => 'desc'],
             $filter->itemsPerPage,
             ($filter->page - 1) * $filter->itemsPerPage,
         );
