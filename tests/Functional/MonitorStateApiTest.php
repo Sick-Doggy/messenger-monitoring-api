@@ -366,7 +366,7 @@ final class MonitorStateApiTest extends WebTestCase
         $this->requestJson('POST', $this->statesUri(), ['stage' => 'failed-retry', 'occurredAt' => '2026-11-20T10:00:00.400000+00:00', 'application' => 'billing']);
         $this->requestJson('POST', $this->statesUri(self::OTHER_OCCURRENCE_ID), $this->statePayload('sent', '2026-11-20T10:00:00.500000+00:00'));
 
-        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID, self::OTHER_OCCURRENCE_ID], 'stage' => 'sent']);
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID, self::OTHER_OCCURRENCE_ID], 'stage' => ['sent']]);
         self::assertResponseStatusCodeSame(200);
         self::assertSame(2, $this->decodedResponse()['totalItems'] ?? null, 'ten sam stage u dwóch wystąpień = oba');
 
@@ -381,7 +381,7 @@ final class MonitorStateApiTest extends WebTestCase
     {
         $this->postState('sent', '2026-11-20T10:00:00.100000+00:00');
 
-        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID], 'stage' => 'lost']);
+        $this->requestJson('POST', $this->searchUri(), ['occurrenceIds' => [self::OCCURRENCE_ID], 'stage' => ['lost']]);
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(0, $this->decodedResponse()['totalItems'] ?? null);
@@ -426,7 +426,7 @@ final class MonitorStateApiTest extends WebTestCase
     /** @return iterable<string, array{array<string, mixed>}> */
     public static function invalidSearchPayloads(): iterable
     {
-        yield 'brak occurrenceIds' => [['stage' => 'sent']];
+        yield 'brak occurrenceIds' => [['stage' => ['sent']]];
         yield 'pusta lista occurrenceIds' => [['occurrenceIds' => []]];
         yield 'zły uuid' => [['occurrenceIds' => ['nie-uuid']]];
         yield 'za dużo id' => [['occurrenceIds' => array_fill(0, 101, self::OCCURRENCE_ID)]];

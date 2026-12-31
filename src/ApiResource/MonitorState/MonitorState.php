@@ -80,7 +80,7 @@ use App\ApiResource\MonitorState\State\UpdateMonitorStateProcessor;
             validationContext: ['groups' => ['Default']],
             openapi: new OpenApiOperation(
                 summary: 'Historia stanów dla listy wystąpień, od najnowszego (read-via-POST).',
-                description: 'Lista occurrenceIds w ciele żądania (≤ 100); filtry stage/application/jak w zagnieżdżonej historii; paginacja w ciele (page, itemsPerPage 1-100).',
+                description: 'Lista occurrenceIds w ciele żądania (≤ 100); filtry jak w zagnieżdżonej historii, ale jako JSON array (stage: ["sent"]), nie stringiem; paginacja w ciele (page, itemsPerPage 1-100).',
             ),
         ),
         new Get(
