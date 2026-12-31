@@ -69,6 +69,7 @@ use App\ApiResource\MonitorState\State\UpdateMonitorStateProcessor;
         ),
         new Post(
             uriTemplate: '/states/search',
+            uriVariables: [],
             read: false,
             status: 200,
             input: MonitorStateSearchInput::class,
